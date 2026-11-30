@@ -264,10 +264,7 @@ scene.render.resolution_x = 480
 scene.render.resolution_y = 854
 scene.render.resolution_percentage = 100
 
-if bpy.app.version >= (4, 2, 0):
-    scene.render.engine = 'BLENDER_EEVEE_'
-else:
-    scene.render.engine = 'BLENDER_EEVEE'
+scene.render.engine = 'BLENDER_EEVEE'
 
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.image_settings.file_format = 'FFMPEG'
