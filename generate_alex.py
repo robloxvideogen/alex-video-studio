@@ -1,18 +1,27 @@
 
 import bpy
 import math
+import os
 from mathutils import Vector
 
 # ==========================================
 # ALEX VIDEO STUDIO
-# First blocky Roblox-style animation test
+# BLOCKY ROBLOX ANIMATION TEST
+# Blender 5.0 compatible
 # ==========================================
 
-# Clear default scene
+# OUTPUT
+OUTPUT = "/tmp/alex_test.mp4"
+os.makedirs("/tmp", exist_ok=True)
+
+# CLEAR SCENE
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
-# Create materials
+# ==========================================
+# MATERIALS
+# ==========================================
+
 def make_material(name, color, emission=0):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*color, 1)
@@ -22,7 +31,7 @@ def make_material(name, color, emission=0):
     bsdf.inputs["Base Color"].default_value = (*color, 1)
     bsdf.inputs["Roughness"].default_value = 0.65
 
-    if emission > 0:
+    if emission:
         bsdf.inputs["Emission Color"].default_value = (*color, 1)
         bsdf.inputs["Emission Strength"].default_value = emission
 
@@ -39,13 +48,15 @@ floor_mat = make_material("Academy Floor", (0.08, 0.10, 0.19))
 stone = make_material("Academy Pillars", (0.19, 0.22, 0.34))
 
 
-# Create rectangular block objects
-def cube(name, location, scale, material):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=location)
+# ==========================================
+# BLOCK CREATION
+# ==========================================
 
+def cube(name, location, dimensions, material):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     obj = bpy.context.object
     obj.name = name
-    obj.dimensions = scale
+    obj.dimensions = dimensions
 
     bpy.ops.object.transform_apply(
         location=False,
@@ -76,9 +87,17 @@ for x in [-3.5, 3.5]:
         stone
     )
 
+# Background wall
+cube(
+    "Academy Back Wall",
+    (0, 3, 2.5),
+    (12, 0.3, 5),
+    stone
+)
+
 
 # ==========================================
-# ALEX BLOCKY CHARACTER
+# ALEX CHARACTER
 # ==========================================
 
 head = cube(
@@ -123,7 +142,7 @@ right_leg = cube(
     black
 )
 
-# Block-shaped hair
+# Hair
 cube(
     "Alex Block Hair",
     (0, 0.04, 3.61),
@@ -149,7 +168,7 @@ for x in [-0.23, 0.23]:
 
 
 # ==========================================
-# PURPLE ENERGY
+# PURPLE ENERGY ORB
 # ==========================================
 
 bpy.ops.mesh.primitive_uv_sphere_add(
@@ -163,7 +182,6 @@ orb = bpy.context.object
 orb.name = "Alex Purple Energy"
 orb.data.materials.append(purple)
 
-# Animate energy size
 for frame, size in [
     (1, 0.35),
     (35, 1.0),
@@ -171,14 +189,11 @@ for frame, size in [
     (120, 1.15)
 ]:
     orb.scale = (size, size, size)
-    orb.keyframe_insert(
-        data_path="scale",
-        frame=frame
-    )
+    orb.keyframe_insert(data_path="scale", frame=frame)
 
 
 # ==========================================
-# ARM ANIMATION
+# CHARACTER ANIMATION
 # ==========================================
 
 for frame, angle in [
@@ -208,8 +223,7 @@ target = Vector((0, 0, 1.85))
 direction = target - camera.location
 
 camera.rotation_euler = direction.to_track_quat(
-    '-Z',
-    'Y'
+    '-Z', 'Y'
 ).to_euler()
 
 camera.data.type = 'ORTHO'
@@ -243,7 +257,7 @@ fill_light.data.size = 5
 
 
 # ==========================================
-# WORLD BACKGROUND
+# WORLD
 # ==========================================
 
 world = bpy.context.scene.world
@@ -258,6 +272,8 @@ scene = bpy.context.scene
 
 scene.frame_start = 1
 scene.frame_end = 120
+scene.frame_set(1)
+
 scene.render.fps = 24
 
 scene.render.resolution_x = 480
@@ -266,24 +282,41 @@ scene.render.resolution_percentage = 100
 
 scene.render.engine = 'BLENDER_EEVEE'
 
-scene.render.image_settings.color_mode = 'RGB'
+# IMPORTANT: Blender 5.0 VIDEO EXPORT FIX
+scene.render.image_settings.media_type = 'VIDEO'
 scene.render.image_settings.file_format = 'FFMPEG'
 
 scene.render.ffmpeg.format = 'MPEG4'
 scene.render.ffmpeg.codec = 'H264'
+scene.render.ffmpeg.constant_rate_factor = 'HIGH'
 
-scene.render.filepath = '/tmp/alex_test.mp4'
+scene.render.filepath = OUTPUT
 
 scene.view_settings.view_transform = 'Standard'
 
 scene.camera.data.lens = 50
 
+
 # ==========================================
 # RENDER ANIMATION
 # ==========================================
 
-print("ALEX VIDEO STUDIO: STARTING RENDER")
+print("================================")
+print("ALEX VIDEO STUDIO")
+print("STARTING RENDER")
+print("================================")
 
 bpy.ops.render.render(animation=True)
 
-print("ALEX VIDEO STUDIO: RENDER COMPLETE")
+if not os.path.exists(OUTPUT):
+    raise RuntimeError("VIDEO WAS NOT CREATED")
+
+if os.path.getsize(OUTPUT) == 0:
+    raise RuntimeError("VIDEO FILE IS EMPTY")
+
+print("================================")
+print("RENDER COMPLETE")
+print("VIDEO:", OUTPUT)
+print("SIZE:", os.path.getsize(OUTPUT), "bytes")
+print("================================")
+        
