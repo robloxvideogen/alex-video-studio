@@ -265,7 +265,7 @@ scene.render.resolution_y = 854
 scene.render.resolution_percentage = 100
 
 if bpy.app.version >= (4, 2, 0):
-    scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    scene.render.engine = 'BLENDER_EEVEE_'
 else:
     scene.render.engine = 'BLENDER_EEVEE'
 
