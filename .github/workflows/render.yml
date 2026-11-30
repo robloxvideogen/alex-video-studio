@@ -1,1 +1,29 @@
 
+name: Render Alex Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Render Alex video
+        run: |
+          blender -b -t 2 --python generate_alex.py
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: alex-test-video
+          path: /tmp/alex_test.mp4
+          
