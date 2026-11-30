@@ -1,4 +1,3 @@
-
 name: Render Alex Test
 
 on:
@@ -12,18 +11,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Blender
+      - name: Install Blender and graphics libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6 libice6 libxxf86vm1
 
       - name: Render Alex video
         run: |
-          blender -b -t 2 --python generate_alex.py
+          blender -b -t 2 --python-exit-code 1 --python generate_alex.py
+          test -s /tmp/alex_test.mp4
 
       - name: Upload rendered video
         uses: actions/upload-artifact@v4
         with:
           name: alex-test-video
           path: /tmp/alex_test.mp4
+          if-no-files-found: error
           
