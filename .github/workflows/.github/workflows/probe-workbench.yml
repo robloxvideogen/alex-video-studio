@@ -1,0 +1,94 @@
+
+name: Probe Workbench Renderer
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb
+          blender --version | head -n 3
+
+      - name: Create Workbench test
+        run: |
+          cat > /tmp/workbench.py <<'PY'
+          import bpy
+          import time
+          import os
+
+          scene = bpy.context.scene
+
+          print("BLENDER:", bpy.app.version_string, flush=True)
+
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.object.delete(use_global=False)
+
+          mat = bpy.data.materials.new("Alex Blue")
+          mat.diffuse_color = (0.02, 0.1, 0.8, 1)
+
+          bpy.ops.mesh.primitive_cube_add(size=2)
+          cube = bpy.context.object
+          cube.data.materials.append(mat)
+
+          bpy.ops.object.camera_add(location=(4, -6, 3))
+          camera = bpy.context.object
+          camera.rotation_euler = (1.1, 0, 0.6)
+          scene.camera = camera
+
+          scene.render.engine = "BLENDER_WORKBENCH"
+          scene.display.shading.light = "STUDIO"
+          scene.display.shading.color_type = "MATERIAL"
+          scene.display.shading.show_shadows = False
+          scene.display.shading.show_cavity = True
+
+          scene.render.resolution_x = 480
+          scene.render.resolution_y = 854
+          scene.render.resolution_percentage = 100
+          scene.frame_start = 1
+          scene.frame_end = 12
+          scene.render.fps = 24
+
+          scene.render.image_settings.media_type = "VIDEO"
+          scene.render.image_settings.file_format = "FFMPEG"
+          scene.render.ffmpeg.format = "MPEG4"
+          scene.render.ffmpeg.codec = "H264"
+          scene.render.filepath = "/tmp/workbench.mp4"
+
+          start = time.time()
+          bpy.ops.render.render(animation=True)
+          elapsed = time.time() - start
+
+          print("WORKBENCH_SECONDS:", elapsed, flush=True)
+          print("SECONDS_PER_FRAME:", elapsed / 12, flush=True)
+
+          if not os.path.exists("/tmp/workbench.mp4"):
+              raise RuntimeError("Video missing")
+
+          if os.path.getsize("/tmp/workbench.mp4") == 0:
+              raise RuntimeError("Video empty")
+
+          print("VIDEO_SIZE:", os.path.getsize("/tmp/workbench.mp4"), flush=True)
+          PY
+
+      - name: Run Workbench test
+        run: |
+          xvfb-run -a blender -b -t 2 \
+            --python-exit-code 1 \
+            --python /tmp/workbench.py
+
+      - name: Upload test video
+        uses: actions/upload-artifact@v4
+        with:
+          name: workbench-test
+          path: /tmp/workbench.mp4
+          
