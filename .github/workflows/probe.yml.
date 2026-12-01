@@ -1,0 +1,98 @@
+name: Probe Blender Environment
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Runner hardware
+        run: |
+          echo "CPU cores: $(nproc)"
+          free -h
+          lsb_release -a || true
+
+      - name: Install apt Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6 libice6 libxxf86vm1 ffmpeg
+          blender --version | head -n 3
+
+      - name: Download official Blender 4.2 LTS
+        run: |
+          curl -fL -o blender42.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p "$HOME/blender42"
+          tar -xf blender42.tar.xz -C "$HOME/blender42" --strip-components=1
+          "$HOME/blender42/blender" --version | head -n 3
+
+      - name: Write probe script
+        run: |
+          cat > /tmp/probe.py << 'PYEOF'
+          import bpy, time, os
+
+          print("PROBE blender version:", bpy.app.version_string, flush=True)
+
+          rs = bpy.context.scene.render
+          engines = [e.identifier for e in rs.bl_rna.properties["engine"].enum_items]
+
+          print("PROBE engines:", engines, flush=True)
+          print("PROBE has media_type:", hasattr(rs.image_settings, "media_type"), flush=True)
+
+          bpy.ops.mesh.primitive_cube_add(size=2)
+          bpy.ops.object.light_add(type="SUN", location=(3, -3, 5))
+          bpy.ops.object.camera_add(location=(4, -6, 3), rotation=(1.1, 0, 0.6))
+
+          sc = bpy.context.scene
+          sc.camera = bpy.context.object
+          sc.render.resolution_x = 480
+          sc.render.resolution_y = 854
+          sc.frame_start = 1
+          sc.frame_end = 12
+          sc.render.fps = 24
+
+          for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "BLENDER_WORKBENCH"):
+              if eng in engines:
+                  sc.render.engine = eng
+                  break
+
+          print("PROBE using engine:", sc.render.engine, flush=True)
+
+          if hasattr(sc.render.image_settings, "media_type"):
+              sc.render.image_settings.media_type = "VIDEO"
+
+          sc.render.image_settings.file_format = "FFMPEG"
+          sc.render.ffmpeg.format = "MPEG4"
+          sc.render.ffmpeg.codec = "H264"
+          sc.render.filepath = "/tmp/probe_out.mp4"
+
+          t0 = time.time()
+          bpy.ops.render.render(animation=True)
+          dt = time.time() - t0
+
+          print("PROBE 12 frames rendered in %.1f s (%.2f s/frame)" % (dt, dt / 12), flush=True)
+
+          if not os.path.exists("/tmp/probe_out.mp4") or os.path.getsize("/tmp/probe_out.mp4") == 0:
+              raise RuntimeError("PROBE output video missing or empty")
+
+          print("PROBE output size:", os.path.getsize("/tmp/probe_out.mp4"), flush=True)
+          PYEOF
+
+      - name: Probe apt Blender
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          rm -f /tmp/probe_out.mp4
+          xvfb-run -a blender -b -t 2 --python-exit-code 1 --python /tmp/probe.py 2>&1 | tee /tmp/apt-probe.log
+
+      - name: Probe Blender 4.2 LTS
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          rm -f /tmp/probe_out.mp4
+          xvfb-run -a "$HOME/blender42/blender" -b -t 2 --python-exit-code 1 --python /tmp/probe.py 2>&1 | tee /tmp/blender42-probe.log
