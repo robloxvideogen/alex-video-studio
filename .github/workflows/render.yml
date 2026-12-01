@@ -1,4 +1,3 @@
-
 name: Render Alex Test
 
 on:
@@ -13,17 +12,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Blender and display support
+      - name: Install Blender, FFmpeg and display support
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender xvfb libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6 libice6 libxxf86vm1
+          sudo apt-get install -y blender ffmpeg xvfb libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6 libice6 libxxf86vm1
 
-      - name: Show Blender version
-        run: blender --version
+      - name: Show Blender and FFmpeg versions
+        run: |
+          blender --version
+          ffmpeg -version | head -n 1
 
-      - name: Render Alex video with Workbench
+      - name: Render Alex frames with Workbench
         run: |
           xvfb-run -a blender -b -t 2 --python-exit-code 1 --python generate_alex.py
+          test "$(find /tmp/alex_frames -maxdepth 1 -name 'frame_*.png' | wc -l)" -eq 120
+
+      - name: Encode frames into MP4
+        run: |
+          ffmpeg -y -framerate 24 -i /tmp/alex_frames/frame_%04d.png -c:v libx264 -preset ultrafast -crf 23 -pix_fmt yuv420p -movflags +faststart /tmp/alex_test.mp4
           test -s /tmp/alex_test.mp4
           ls -lh /tmp/alex_test.mp4
 
