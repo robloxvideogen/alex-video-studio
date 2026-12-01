@@ -4,19 +4,19 @@ import math
 import os
 from mathutils import Vector
 
-# Alex Video Studio - animated blocky character test
+# ALEX VIDEO STUDIO - CONNECTED CHARACTER WALK TEST
 FRAME_END = 120
 FPS = 24
 FRAMES_DIR = "/tmp/alex_frames"
 
-# Reset scene
+# Clear scene
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
 
 scene = bpy.context.scene
 scene.render.engine = "BLENDER_WORKBENCH"
 
-# Workbench graphics
+# Visual settings
 scene.display.shading.light = "STUDIO"
 scene.display.shading.studio_light = "paint.sl"
 scene.display.shading.color_type = "MATERIAL"
@@ -41,7 +41,7 @@ STONE = material("Academy stone", (0.18, 0.22, 0.30))
 PURPLE = material("Void purple", (0.55, 0.02, 0.95))
 PURPLE_DARK = material("Void particles", (0.25, 0.01, 0.55))
 
-def cube(name, location, dimensions, mat, bevel=0.035):
+def cube(name, location, dimensions, mat, bevel=0.025):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     obj = bpy.context.object
     obj.name = name
@@ -52,9 +52,9 @@ def cube(name, location, dimensions, mat, bevel=0.035):
     obj.data.materials.append(mat)
 
     if bevel:
-        modifier = obj.modifiers.new("Rounded block edges", "BEVEL")
-        modifier.width = bevel
-        modifier.segments = 3
+        mod = obj.modifiers.new("Soft block edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 2
         obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
 
     return obj
@@ -70,27 +70,30 @@ def sphere(name, location, radius, mat):
     bpy.ops.object.shade_smooth()
     return obj
 
-def empty(name, location):
-    obj = bpy.data.objects.new(name, None)
-    scene.collection.objects.link(obj)
-    obj.location = location
-    return obj
+def make_joint(name, location, parent=None):
+    joint = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(joint)
+    joint.location = location
+    if parent:
+        joint.parent = parent
+        joint.matrix_parent_inverse = parent.matrix_world.inverted()
+    return joint
 
-def attach_keep_world(obj, parent):
+def attach(obj, parent):
     world = obj.matrix_world.copy()
     obj.parent = parent
     obj.matrix_world = world
 
-def animate_rotation(obj, axis, values):
+def animate_axis(obj, axis, values):
     for frame, degrees in values:
         obj.rotation_euler[axis] = math.radians(degrees)
         obj.keyframe_insert(
             data_path="rotation_euler", frame=frame
         )
 
-# Academy environment
-cube("Academy floor", (0, 0, -0.18), (15, 13, 0.3), STONE, 0.02)
-cube("Academy back wall", (0, 4, 3.5), (15, 0.3, 7), STONE, 0.02)
+# ACADEMY ENVIRONMENT
+cube("Academy floor", (0, 0, -0.18), (18, 18, 0.3), STONE)
+cube("Academy back wall", (0, 4, 3.5), (15, 0.3, 7), STONE)
 
 for x in [-5, -2.5, 2.5, 5]:
     cube("Golden academy pillar", (x, 3.65, 2.8),
@@ -99,120 +102,182 @@ for x in [-5, -2.5, 2.5, 5]:
 cube("Academy upper trim", (0, 3.6, 5.5),
      (12, 0.5, 0.25), GOLD)
 
-# Character root: moves the complete character
-root = empty("ALEX - character root", (0, 0, 0))
+# CHARACTER ROOT
+root = make_joint("ALEX CHARACTER ROOT", (0, 0, 0))
 
-# Torso
-torso = cube("Alex blue torso", (0, 0, 2.0),
-             (1.0, 0.55, 1.25), BLUE)
-attach_keep_world(torso, root)
+# TORSO
+torso = cube(
+    "Alex connected torso",
+    (0, 0, 2.05),
+    (1.05, 0.62, 1.25),
+    BLUE
+)
+attach(torso, root)
 
-# Head pivot and head
-head_pivot = empty("Alex head joint", (0, -0.02, 3.05))
-attach_keep_world(head_pivot, root)
+# NECK - mostly hidden inside head and torso
+neck = cube(
+    "Alex neck",
+    (0, 0, 2.67),
+    (0.32, 0.38, 0.28),
+    SKIN
+)
+attach(neck, root)
 
-head = cube("Alex head", (0, -0.02, 3.05),
-            (0.85, 0.7, 0.85), SKIN)
-hair = cube("Alex hair", (0, -0.02, 3.51),
-            (0.9, 0.74, 0.22), HAIR)
+# HEAD JOINT
+head_joint = make_joint(
+    "Alex head joint", (0, 0, 2.85), root
+)
 
-left_eye = cube("Left eye", (-0.19, -0.38, 3.12),
-                (0.09, 0.045, 0.11), BLACK, 0.01)
-right_eye = cube("Right eye", (0.19, -0.38, 3.12),
-                 (0.09, 0.045, 0.11), BLACK, 0.01)
+head = cube(
+    "Alex head",
+    (0, -0.015, 3.12),
+    (0.86, 0.74, 0.86),
+    SKIN
+)
+
+hair = cube(
+    "Alex hair",
+    (0, -0.015, 3.56),
+    (0.92, 0.78, 0.22),
+    HAIR
+)
+
+left_eye = cube(
+    "Alex left eye",
+    (-0.19, -0.397, 3.18),
+    (0.09, 0.045, 0.11),
+    BLACK, 0.008
+)
+
+right_eye = cube(
+    "Alex right eye",
+    (0.19, -0.397, 3.18),
+    (0.09, 0.045, 0.11),
+    BLACK, 0.008
+)
 
 for obj in [head, hair, left_eye, right_eye]:
-    attach_keep_world(obj, head_pivot)
+    attach(obj, head_joint)
 
-# Arms with shoulder joints
+# SHOULDERS AND ARMS
 arm_joints = []
 
 for side, label in [(-1, "Left"), (1, "Right")]:
-    shoulder = empty(
+    shoulder = make_joint(
         "Alex " + label + " shoulder",
-        (side * 0.53, 0, 2.5)
+        (side * 0.46, 0, 2.43),
+        root
     )
-    attach_keep_world(shoulder, root)
 
     arm = cube(
-        "Alex " + label + " arm",
-        (side * 0.68, 0, 2.0),
-        (0.32, 0.42, 1.0), BLUE
+        "Alex " + label + " connected arm",
+        (side * 0.55, 0, 1.98),
+        (0.43, 0.54, 0.98),
+        BLUE
     )
-    attach_keep_world(arm, shoulder)
+    attach(arm, shoulder)
     arm_joints.append((shoulder, side))
 
-# Legs with hip joints and attached shoes
+# HIPS, LEGS AND SHOES
 leg_joints = []
 
 for side, label in [(-1, "Left"), (1, "Right")]:
-    hip = empty(
+    hip = make_joint(
         "Alex " + label + " hip",
-        (side * 0.25, 0, 1.65)
+        (side * 0.25, 0, 1.53),
+        root
     )
-    attach_keep_world(hip, root)
 
     leg = cube(
-        "Alex " + label + " leg",
-        (side * 0.25, 0, 1.15),
-        (0.38, 0.45, 1.0), DARK
+        "Alex " + label + " connected leg",
+        (side * 0.25, 0, 0.96),
+        (0.48, 0.54, 1.12),
+        DARK
     )
 
     shoe = cube(
         "Alex " + label + " shoe",
-        (side * 0.25, -0.12, 0.55),
-        (0.45, 0.65, 0.25), BLACK
+        (side * 0.25, -0.15, 0.36),
+        (0.50, 0.76, 0.28),
+        BLACK
     )
 
-    attach_keep_world(leg, hip)
-    attach_keep_world(shoe, hip)
+    attach(leg, hip)
+    attach(shoe, hip)
     leg_joints.append((hip, side))
 
-# Full-body walking animation
-walk_frames = [
-    (1, 22),
-    (16, -22),
-    (31, 22),
-    (46, -22),
-    (61, 22),
-    (76, -22),
-    (91, 22),
-    (106, -22),
-    (120, 22)
+# WALK CYCLE
+# Alex faces toward negative Y.
+# Legs and arms swing in opposite directions.
+gait = [
+    (1, 24),
+    (7, 0),
+    (13, -24),
+    (19, 0),
+    (25, 24),
+    (31, 0),
+    (37, -24),
+    (43, 0),
+    (49, 24),
+    (55, 0),
+    (61, -24),
+    (67, 0),
+    (73, 24),
+    (79, 0),
+    (85, -24),
+    (91, 0),
+    (97, 24),
+    (103, 0),
+    (109, -24),
+    (115, 0),
+    (120, 20)
 ]
 
 for joint, side in leg_joints:
-    animate_rotation(
-        joint, 1,
-        [(frame, angle * side) for frame, angle in walk_frames]
+    animate_axis(
+        joint, 0,
+        [(frame, angle * side) for frame, angle in gait]
     )
 
 for joint, side in arm_joints:
-    animate_rotation(
-        joint, 1,
-        [(frame, -angle * side * 0.8)
-         for frame, angle in walk_frames]
+    animate_axis(
+        joint, 0,
+        [(frame, -angle * side * 0.85)
+         for frame, angle in gait]
     )
 
-# Body bounce and slight turning
-for frame, height in [
-    (1, 0.0), (16, 0.08), (31, 0.0),
-    (46, 0.08), (61, 0.0), (76, 0.08),
-    (91, 0.0), (106, 0.08), (120, 0.0)
-]:
-    root.location.z = height
-    root.keyframe_insert(data_path="location", frame=frame)
-
-# Head movement
-animate_rotation(
-    head_pivot, 0,
+# HEAD LOOKS AROUND
+animate_axis(
+    head_joint, 2,
     [(1, 0), (30, -5), (60, 5), (90, -4), (120, 0)]
 )
 
-# Purple awakening orb
+animate_axis(
+    head_joint, 0,
+    [(1, 0), (40, 3), (80, -3), (120, 0)]
+)
+
+# FORWARD WALK + BODY BOUNCE
+# The root moves forward along negative Y.
+for frame in range(1, FRAME_END + 1):
+    progress = (frame - 1) / (FRAME_END - 1)
+
+    root.location.x = 0
+    root.location.y = -2.2 * progress
+    root.location.z = 0.045 * (1 + math.cos(
+        math.tau * (frame - 1) / 24
+    ))
+
+    root.keyframe_insert(
+        data_path="location", frame=frame
+    )
+
+# PURPLE VOID ORB
 orb = sphere(
     "Awakening purple orb",
-    (-1.65, -0.55, 2.8), 0.48, PURPLE
+    (-1.65, -0.55, 2.8),
+    0.48,
+    PURPLE
 )
 
 for frame, scale in [
@@ -222,36 +287,47 @@ for frame, scale in [
     orb.scale = (scale, scale, scale)
     orb.keyframe_insert(data_path="scale", frame=frame)
 
-# Orbiting particles
+# ORBITING PURPLE PARTICLES
 for i in range(8):
     angle = math.tau * i / 8
+
     particle = sphere(
         "Void particle",
         (-1.65 + math.cos(angle) * 0.78,
          -0.55,
          2.8 + math.sin(angle) * 0.78),
-        0.075, PURPLE_DARK
+        0.075,
+        PURPLE_DARK
     )
 
-    particle.keyframe_insert(data_path="location", frame=1)
+    particle.keyframe_insert(
+        data_path="location", frame=1
+    )
 
-    particle.location.x = -1.65 + math.cos(angle + 1.2) * 0.78
-    particle.location.z = 2.8 + math.sin(angle + 1.2) * 0.78
-    particle.keyframe_insert(data_path="location", frame=120)
+    particle.location.x = (
+        -1.65 + math.cos(angle + 1.2) * 0.78
+    )
+    particle.location.z = (
+        2.8 + math.sin(angle + 1.2) * 0.78
+    )
 
-# Camera
+    particle.keyframe_insert(
+        data_path="location", frame=120
+    )
+
+# CAMERA
 bpy.ops.object.camera_add(location=(7.8, -15.5, 7.2))
 camera = bpy.context.object
-camera.name = "Alex cinematic camera"
+camera.name = "Alex camera"
 
-target = Vector((-0.15, 0.35, 2.35))
+target = Vector((-0.15, -0.7, 2.3))
 direction = target - camera.location
 camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 camera.data.type = "ORTHO"
 camera.data.ortho_scale = 9.0
 scene.camera = camera
 
-# Render settings
+# RENDER SETTINGS
 scene.frame_start = 1
 scene.frame_end = FRAME_END
 scene.render.fps = FPS
@@ -262,7 +338,9 @@ scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGB"
 scene.render.image_settings.color_depth = "8"
-scene.render.filepath = os.path.join(FRAMES_DIR, "frame_")
+scene.render.filepath = os.path.join(
+    FRAMES_DIR, "frame_"
+)
 scene.render.use_file_extension = True
 
 scene.view_settings.view_transform = "Standard"
@@ -270,11 +348,11 @@ scene.view_settings.look = "Medium High Contrast"
 scene.view_settings.exposure = 0
 scene.view_settings.gamma = 1
 
-# Render
+# RENDER ANIMATION
 os.makedirs(FRAMES_DIR, exist_ok=True)
 scene.frame_set(1)
 
-print("ALEX_ANIMATED_RENDER_STARTED")
+print("ALEX_CONNECTED_WALK_STARTED")
 bpy.ops.render.render(animation=True)
 
 frames = [
@@ -284,8 +362,8 @@ frames = [
 
 if len(frames) != FRAME_END:
     raise RuntimeError(
-        "Expected %d frames, found %d" % (FRAME_END, len(frames))
+        "Expected %d frames, found %d" %
+        (FRAME_END, len(frames))
     )
 
 print("ALEX_FRAMES_CREATED:", len(frames))
-        
