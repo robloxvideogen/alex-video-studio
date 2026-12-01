@@ -4,119 +4,103 @@ import math
 import os
 from mathutils import Vector
 
-OUTPUT = "/tmp/alex_test.mp4"
-FPS = 24
+# Alex Video Studio - Blender 5 Workbench renderer
 FRAME_END = 120
+FPS = 24
+FRAMES_DIR = "/tmp/alex_frames"
 
-# Clear the scene
+# Reset scene
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
 
 scene = bpy.context.scene
 scene.render.engine = "BLENDER_WORKBENCH"
 
-# Workbench rendering settings
-shading = scene.display.shading
-shading.light = "STUDIO"
-shading.studio_light = "paint.sl"
-shading.color_type = "MATERIAL"
-shading.show_shadows = True
-shading.show_cavity = True
-shading.cavity_type = "BOTH"
-shading.curvature_ridge_factor = 1.25
-shading.curvature_valley_factor = 1.0
-shading.background_type = "WORLD"
-shading.show_specular_highlight = True
-scene.world.color = (0.018, 0.012, 0.035)
+# Workbench visual settings
+scene.display.shading.light = "STUDIO"
+scene.display.shading.studio_light = "paint.sl"
+scene.display.shading.color_type = "MATERIAL"
+scene.display.shading.show_shadows = True
+scene.display.shading.show_cavity = True
+scene.display.shading.cavity_type = "BOTH"
 
 # Materials
-def mat(name, color):
-    m = bpy.data.materials.new(name)
-    m.diffuse_color = (*color, 1.0)
-    return m
+def material(name, color):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = (*color, 1)
+    return mat
 
-BLUE = mat("Alex blue shirt", (0.035, 0.22, 0.85))
-DARK_BLUE = mat("Shirt details", (0.015, 0.07, 0.30))
-PANTS = mat("Dark trousers", (0.035, 0.045, 0.10))
-SKIN = mat("Skin", (0.72, 0.43, 0.25))
-HAIR = mat("Brown hair", (0.12, 0.045, 0.018))
-WHITE = mat("Eyes white", (0.95, 0.95, 1.0))
-BLACK = mat("Black", (0.008, 0.008, 0.012))
-PURPLE = mat("Void purple", (0.48, 0.025, 0.95))
-PURPLE_DARK = mat("Dark purple", (0.12, 0.008, 0.30))
-FLOOR = mat("Academy floor", (0.12, 0.13, 0.19))
-WALL = mat("Academy wall", (0.055, 0.045, 0.10))
-STONE = mat("Pillars", (0.25, 0.24, 0.34))
-GOLD = mat("Gold trim", (0.75, 0.48, 0.12))
+BLUE = material("Alex blue shirt", (0.04, 0.18, 0.85))
+DARK = material("Dark trousers", (0.025, 0.035, 0.08))
+SKIN = material("Alex skin", (0.78, 0.52, 0.34))
+HAIR = material("Brown hair", (0.12, 0.055, 0.025))
+BLACK = material("Eyes and shoes", (0.008, 0.008, 0.012))
+GOLD = material("Academy gold", (0.85, 0.52, 0.08))
+STONE = material("Academy stone", (0.24, 0.28, 0.36))
+PURPLE = material("Void purple", (0.55, 0.02, 0.95))
+PURPLE_DARK = material("Void particles", (0.25, 0.01, 0.55))
 
-# Geometry helpers
-def cube(name, location, scale, material):
+def cube(name, location, scale, mat):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     obj = bpy.context.object
     obj.name = name
     obj.dimensions = scale
-    bpy.ops.object.transform_apply(
-        location=False, rotation=False, scale=True
-    )
-    obj.data.materials.append(material)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(mat)
+    bevel = obj.modifiers.new("Soft block edges", "BEVEL")
+    bevel.width = 0.04
+    bevel.segments = 2
+    obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
     return obj
 
-def sphere(name, location, radius, material):
+def sphere(name, location, radius, mat):
     bpy.ops.mesh.primitive_uv_sphere_add(
         segments=16, ring_count=8, radius=radius, location=location
     )
     obj = bpy.context.object
     obj.name = name
-    obj.data.materials.append(material)
+    obj.data.materials.append(mat)
     bpy.ops.object.shade_smooth()
     return obj
 
-# Academy environment
-cube("Academy floor", (0, 0, -0.18), (18, 16, 0.35), FLOOR)
-cube("Academy back wall", (0, 3.8, 4), (18, 0.35, 8), WALL)
+# Academy floor and background
+cube("Academy floor", (0, 0, -0.18), (15, 13, 0.3), STONE)
+cube("Academy back wall", (0, 4.0, 3.5), (15, 0.3, 7), STONE)
 
-for x in (-6, -3, 3, 6):
-    cube("Academy pillar", (x, 2.8, 3), (0.75, 0.75, 6), STONE)
-    cube("Pillar gold cap", (x, 2.8, 6.1), (0.95, 0.9, 0.22), GOLD)
+for x in [-5, -2.5, 2.5, 5]:
+    cube("Academy pillar", (x, 3.65, 2.8), (0.5, 0.55, 5.6), GOLD)
 
-cube("Wall upper trim", (0, 3.55, 6.8), (14, 0.18, 0.18), GOLD)
+cube("Academy upper trim", (0, 3.6, 5.5), (12, 0.5, 0.25), GOLD)
 
-# Alex's legs and shoes
-cube("Alex left leg", (0.28, 0, 0.72), (0.42, 0.48, 1.35), PANTS)
-cube("Alex right leg", (-0.28, 0, 0.72), (0.42, 0.48, 1.35), PANTS)
-cube("Alex left shoe", (0.28, -0.16, 0.12), (0.48, 0.72, 0.24), BLACK)
-cube("Alex right shoe", (-0.28, -0.16, 0.12), (0.48, 0.72, 0.24), BLACK)
+# Alex blocky character
+cube("Alex torso", (0, 0, 2.0), (1.0, 0.55, 1.25), BLUE)
+cube("Alex head", (0, -0.02, 3.05), (0.85, 0.7, 0.85), SKIN)
+cube("Alex hair", (0, -0.02, 3.51), (0.9, 0.74, 0.22), HAIR)
 
-# Alex's body
-cube("Alex blue torso", (0, 0, 2.05), (1.05, 0.58, 1.35), BLUE)
-cube("Alex shirt stripe", (0, -0.301, 2.05), (0.12, 0.025, 1.0), DARK_BLUE)
-cube("Alex neck", (0, 0, 2.83), (0.32, 0.34, 0.32), SKIN)
+# Face
+cube("Left eye", (-0.19, -0.38, 3.12), (0.09, 0.045, 0.11), BLACK)
+cube("Right eye", (0.19, -0.38, 3.12), (0.09, 0.045, 0.11), BLACK)
 
-# Alex's head and hair
-cube("Alex head", (0, -0.015, 3.38), (0.92, 0.78, 0.92), SKIN)
-cube("Alex hair top", (0, 0.005, 3.88), (0.98, 0.82, 0.24), HAIR)
-cube("Alex hair left", (-0.40, 0.005, 3.68), (0.18, 0.80, 0.42), HAIR)
-cube("Alex hair right", (0.40, 0.005, 3.68), (0.18, 0.80, 0.42), HAIR)
+# Legs
+cube("Alex left leg", (-0.25, 0, 1.15), (0.38, 0.45, 1.0), DARK)
+cube("Alex right leg", (0.25, 0, 1.15), (0.38, 0.45, 1.0), DARK)
 
-# Eyes and eyebrows
-for x in (-0.20, 0.20):
-    cube("Alex eye", (x, -0.414, 3.43), (0.16, 0.045, 0.19), WHITE)
-    cube("Alex pupil", (x, -0.444, 3.42), (0.075, 0.025, 0.11), BLACK)
-    cube("Alex eyebrow", (x, -0.435, 3.59), (0.19, 0.035, 0.055), HAIR)
+# Shoes
+cube("Alex left shoe", (-0.25, -0.12, 0.55), (0.45, 0.65, 0.25), BLACK)
+cube("Alex right shoe", (0.25, -0.12, 0.55), (0.45, 0.65, 0.25), BLACK)
 
 # Left arm
-cube("Alex left arm", (-0.70, 0, 2.18), (0.34, 0.42, 1.05), SKIN)
+cube("Alex left arm", (-0.68, 0, 2.0), (0.32, 0.42, 1.0), BLUE)
 
-# Right arm with shoulder pivot
-bpy.ops.object.empty_add(type="PLAIN_AXES", location=(0.70, 0, 2.68))
-pivot = bpy.context.object
-pivot.name = "Alex right shoulder pivot"
+# Animated right arm
+pivot = bpy.data.objects.new("Alex right shoulder pivot", None)
+scene.collection.objects.link(pivot)
+pivot.location = (0.5, 0, 2.5)
 
-arm = cube("Alex right arm", (0.70, 0, 2.18), (0.34, 0.42, 1.05), SKIN)
+arm = cube("Alex right arm", (0.68, 0, 2.0), (0.32, 0.42, 1.0), BLUE)
 arm.parent = pivot
 arm.matrix_parent_inverse = pivot.matrix_world.inverted()
 
-pivot.rotation_mode = "XYZ"
 pivot.rotation_euler[1] = 0
 pivot.keyframe_insert(data_path="rotation_euler", frame=1)
 
@@ -137,7 +121,7 @@ for frame, scale in [
     orb.scale = (scale, scale, scale)
     orb.keyframe_insert(data_path="scale", frame=frame)
 
-# Orbiting purple particles
+# Orbiting particles
 for i in range(6):
     angle = math.tau * i / 6
     particle = sphere(
@@ -169,7 +153,7 @@ camera.data.type = "ORTHO"
 camera.data.ortho_scale = 10.0
 scene.camera = camera
 
-# Video settings
+# Render PNG frames instead of using Blender's removed FFMPEG image format
 scene.frame_start = 1
 scene.frame_end = FRAME_END
 scene.render.fps = FPS
@@ -177,13 +161,10 @@ scene.render.resolution_x = 480
 scene.render.resolution_y = 854
 scene.render.resolution_percentage = 100
 
-scene.render.image_settings.file_format = "FFMPEG"
+scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGB"
-scene.render.image_settings.media_type = "VIDEO"
-scene.render.ffmpeg.format = "MPEG4"
-scene.render.ffmpeg.codec = "H264"
-scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-scene.render.filepath = OUTPUT
+scene.render.image_settings.color_depth = "8"
+scene.render.filepath = os.path.join(FRAMES_DIR, "frame_")
 scene.render.use_file_extension = True
 
 scene.view_settings.view_transform = "Standard"
@@ -191,14 +172,22 @@ scene.view_settings.look = "Medium High Contrast"
 scene.view_settings.exposure = 0
 scene.view_settings.gamma = 1
 
-# Render
+# Render animation
+os.makedirs(FRAMES_DIR, exist_ok=True)
 scene.frame_set(1)
-os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
 
+print("ALEX_RENDER_STARTED")
 bpy.ops.render.render(animation=True)
 
-if not os.path.exists(OUTPUT) or os.path.getsize(OUTPUT) == 0:
-    raise RuntimeError("Render failed: MP4 was not created.")
+# Verify frame count
+frames = [
+    name for name in os.listdir(FRAMES_DIR)
+    if name.startswith("frame_") and name.endswith(".png")
+]
 
-print("ALEX_VIDEO_CREATED:", OUTPUT)
-print("ALEX_VIDEO_BYTES:", os.path.getsize(OUTPUT))
+if len(frames) != FRAME_END:
+    raise RuntimeError(
+        "Expected %d PNG frames, found %d" % (FRAME_END, len(frames))
+    )
+
+print("ALEX_FRAMES_CREATED:", len(frames))
