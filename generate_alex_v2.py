@@ -495,7 +495,7 @@ scene.view_settings.gamma = 1.0
 # Workbench settings use the documented Blender 5.x values.
 shading = scene.display.shading
 shading.light = "STUDIO"
-shading.studio_light = "DEFAULT"
+shading.studio_light = "Default"
 shading.color_type = "MATERIAL"
 shading.show_shadows = True
 shading.show_cavity = True
